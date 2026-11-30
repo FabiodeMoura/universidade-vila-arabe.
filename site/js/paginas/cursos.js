@@ -1,5 +1,6 @@
 // RH · Criar e editar cursos: dados, PDFs e textos, questionário, funções e publicação
 import { supa, estado, msgErro } from '../supa.js';
+import { paginaCargos } from './cargos.js';
 import { el, esc, toast, fmtData, vazio, opcoes, lerForm, abrirModal, confirmar, comCarregando } from '../ui.js';
 
 const ICONE = { pdf: '📄', texto: '📝', video: '▶️', apresentacao: '📊', imagem: '🖼️', link: '🔗' };
@@ -13,6 +14,23 @@ export async function paginaCursos({ param }) {
 
 // ===================== LISTA =====================
 async function lista() {
+  const raiz = el(`<div>
+    <div class="segmentado" style="margin-bottom:16px"><button type="button" data-aba="cursos" class="ativo">📚 Cursos</button><button type="button" data-aba="trilhas">🧭 Trilhas</button></div>
+    <div id="aba"></div></div>`);
+  const area = raiz.querySelector('#aba');
+  const abrir = async (aba) => {
+    raiz.querySelectorAll('[data-aba]').forEach((b) => b.classList.toggle('ativo', b.dataset.aba === aba));
+    area.innerHTML = '<div class="vazio"><div class="spinner" style="margin:0 auto"></div></div>';
+    const conteudo = aba === 'trilhas' ? await paginaCargos({ rota: 'trilhas' }) : await listaCursos();
+    area.innerHTML = ''; area.append(conteudo);
+  };
+  raiz.querySelectorAll('[data-aba]').forEach((b) => (b.onclick = () => abrir(b.dataset.aba)));
+  await abrir(sessionStorage.getItem('aba-cursos') === 'trilhas' ? 'trilhas' : 'cursos');
+  raiz.querySelectorAll('[data-aba]').forEach((b) => b.addEventListener('click', () => { try { sessionStorage.setItem('aba-cursos', b.dataset.aba); } catch {} }));
+  return raiz;
+}
+
+async function listaCursos() {
   const { data, error } = await supa.from('cursos')
     .select('id,titulo,status,updated_at,carga_horaria_min, categorias(nome,icone), modulos(aulas(count)), avaliacoes(ativa, questoes(count)), curso_cargos(cargo_id), atribuicoes(count), trilha_cursos(trilhas(id,nome,tipo,cargo_id))')
     .order('updated_at', { ascending: false });

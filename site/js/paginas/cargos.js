@@ -4,7 +4,7 @@ import { el, esc, toast, vazio, opcoes, lerForm, abrirModal, comCarregando, conf
 export async function paginaCargos({ rota } = {}) {
   const soTrilhas = rota === 'trilhas';
   const w = el(`<div>
-    ${soTrilhas ? `<div class="cab-pagina"><div><h1>Trilhas de treinamento</h1><p>As trilhas na ordem da carreira. Clique em <strong>Excluir</strong> na frente do curso para tirá-lo da trilha, ou em <strong>Excluir trilha</strong> para apagar a trilha inteira.</p></div></div>` : ''}
+    ${soTrilhas ? `<div class="cab-pagina"><div><h1>Trilhas de treinamento</h1><p>As trilhas na ordem da carreira. Clique em <strong>Excluir</strong> na frente do curso para tirá-lo da trilha, ou em <strong>Excluir trilha</strong> para apagar a trilha inteira. A exclusão vale para o sistema todo.</p></div><div class="acoes"><a class="btn claro" href="#/cargos">🗂️ Cargos e setores</a></div></div>` : ''}
     <div class="cab-pagina" ${soTrilhas ? 'style="display:none"' : ''}><div><h1>Cargos e setores</h1><p>As funções da rede. Cada cargo pode ter uma trilha de treinamentos atribuída automaticamente.</p></div>
       <div class="acoes"><button class="btn claro" id="novo-setor">+ Novo setor</button><button class="btn" id="novo-cargo">+ Novo cargo</button></div></div>
     <div class="grade lado" ${soTrilhas ? 'style="display:none"' : ''}>
@@ -201,12 +201,14 @@ export async function paginaCargos({ rota } = {}) {
     if (delT) {
       const t = todasTrilhas.find((x) => x.id === delT.dataset.delTrilha);
       if (!(await confirmar(`Excluir a trilha "${t.nome}"? Os treinamentos dela que ainda não foram iniciados saem das pessoas. O que já foi feito fica no histórico. Não dá para desfazer.`, { titulo: 'Excluir trilha', botao: 'Excluir trilha', perigo: true }))) return;
-      let { data, error } = await supa.rpc('excluir_trilha', { p_trilha: t.id });
-      if (error && /excluir_trilha|PGRST202|function/i.test(error.message || error.code || '')) {
-        ({ error } = await supa.from('trilhas').delete().eq('id', t.id)); data = null;
-      }
+      // exclusão geral: tira a ligação dos cursos com o cargo, os treinamentos não iniciados e a trilha
+      const ids = t.trilha_cursos.map((x) => x.curso_id);
+      let error = null;
+      if (t.tipo === 'funcao' && t.cargo_id && ids.length) ({ error } = await supa.from('curso_cargos').delete().eq('cargo_id', t.cargo_id).in('curso_id', ids));
+      if (!error) ({ error } = await supa.from('atribuicoes').delete().eq('trilha_id', t.id).eq('status', 'nao_iniciado'));
+      if (!error) ({ error } = await supa.from('trilhas').delete().eq('id', t.id));
       if (error) return toast(msgErro(error), 'erro');
-      toast(data ? `Trilha excluída. ${data.removidos} treinamento(s) não iniciado(s) retirado(s).` : 'Trilha excluída.');
+      toast('Trilha excluída de todo o sistema.');
       return carregar();
     }
     const del = e.target.closest('[data-del-setor]');
