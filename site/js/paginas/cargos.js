@@ -12,16 +12,41 @@ export async function paginaCargos() {
     </div>
     <div class="card" style="margin-top:18px"><div class="card-cab"><h3>Trilhas</h3><span class="muted pequeno" id="qtd-trilhas"></span></div>
       <p class="muted pequeno" style="margin:0 0 10px">Excluir uma trilha tira dela os treinamentos que ainda não foram iniciados. O que já está em andamento ou concluído (e os certificados) fica no histórico.</p>
-      <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Trilha</th><th>Tipo</th><th>Cargo</th><th class="num">Cursos</th><th></th></tr></thead><tbody id="trilhas"></tbody></table></div></div>
+      <div id="trilhas"></div></div>
     </div>`);
 
   let qtdPorCargo = {}, trilhasPorCargo = {}, todasTrilhas = [];
   const TIPO_TRILHA = { integracao: 'Integração', obrigatorio: 'Obrigatória', funcao: 'Função' };
+  // Fluxo da carreira: entrada -> atendimento -> produção -> liderança
+  const AREAS = [
+    ['entrada', '1. Entrada na empresa', 'Todo mundo faz primeiro'],
+    ['atendimento', '2. Atendimento e caixa', ''],
+    ['producao', '3. Produção', ''],
+    ['lideranca', '4. Liderança', 'Subgerente → Gerente → Supervisor'],
+    ['apoio', '5. Apoio', ''],
+  ];
+  const ORDEM_FUNCAO = ['Atendente', 'Garçom', 'Caixa', 'Auxiliar de cozinha', 'Cozinheiro', 'Assador de frango', 'Saladeiro(a)', 'Pizzaiolo',
+    'Auxiliar de padeiro', 'Padeiro', 'Auxiliar de confeitaria', 'Confeiteiro(a)', 'Subgerente', 'Gerente', 'Supervisor de operações', 'Serviços gerais'];
+  const areaDe = (t) => {
+    if (t.tipo !== 'funcao') return 'entrada';
+    const n = (t.cargo_id && estado.cargos.find((c) => c.id === t.cargo_id)?.nome) || t.nome;
+    if (/^Atendimento|Caixa|Atendente|Garçom/i.test(t.nome + ' ' + n)) return 'atendimento';
+    if (/^Produção|cozinh|padeir|confeit|pizza|salad|assador/i.test(t.nome + ' ' + n)) return 'producao';
+    if (/Liderança|gerente|supervisor/i.test(t.nome + ' ' + n)) return 'lideranca';
+    return 'apoio';
+  };
+  const posTrilha = (t) => {
+    if (t.tipo === 'integracao') return -2;
+    if (t.tipo === 'obrigatorio') return -1;
+    const n = estado.cargos.find((c) => c.id === t.cargo_id)?.nome || '';
+    const i = ORDEM_FUNCAO.indexOf(n);
+    return i < 0 ? 99 : i;
+  };
   const carregar = async () => {
     await carregarApoio();
     const [p, t] = await Promise.all([
       supa.from('perfis').select('cargo_id').eq('ativo', true),
-      supa.from('trilhas').select('id,nome,tipo,cargo_id,ativo,trilha_cursos(curso_id)').order('nome'),
+      supa.from('trilhas').select('id,nome,tipo,cargo_id,ativo,trilha_cursos(curso_id,ordem,cursos(titulo,status))').order('nome'),
     ]);
     qtdPorCargo = {}; (p.data || []).forEach((x) => { if (x.cargo_id) qtdPorCargo[x.cargo_id] = (qtdPorCargo[x.cargo_id] || 0) + 1; });
     todasTrilhas = t.data || [];
@@ -39,12 +64,20 @@ export async function paginaCargos() {
       : `<tr><td colspan="5">${vazio('Nenhum cargo cadastrado.')}</td></tr>`;
     const cargoNome = (id) => estado.cargos.find((c) => c.id === id)?.nome || '—';
     w.querySelector('#qtd-trilhas').textContent = `${todasTrilhas.length} trilha(s)`;
-    w.querySelector('#trilhas').innerHTML = todasTrilhas.length ? todasTrilhas.map((t) => `
-      <tr><td><strong>${esc(t.nome)}</strong>${t.ativo ? '' : ' <span class="tag cinza">Inativa</span>'}</td>
-      <td>${esc(TIPO_TRILHA[t.tipo] || t.tipo || '—')}</td><td>${esc(t.cargo_id ? cargoNome(t.cargo_id) : 'Todos')}</td>
-      <td class="num">${t.trilha_cursos.length}</td>
-      <td style="text-align:right"><button class="btn perigo pequeno" data-del-trilha="${t.id}">Excluir</button></td></tr>`).join('')
-      : `<tr><td colspan="5">${vazio('Nenhuma trilha.')}</td></tr>`;
+    const box = w.querySelector('#trilhas');
+    if (!todasTrilhas.length) { box.innerHTML = vazio('Nenhuma trilha.'); }
+    else box.innerHTML = AREAS.map(([k, nome, sub]) => {
+      const lista = todasTrilhas.filter((t) => areaDe(t) === k).sort((a, b) => posTrilha(a) - posTrilha(b) || a.nome.localeCompare(b.nome));
+      if (!lista.length) return '';
+      return `<h4 style="margin:18px 0 6px">${esc(nome)} ${sub ? `<span class="muted pequeno" style="font-weight:400">· ${esc(sub)}</span>` : ''}</h4>
+      <div class="tabela-wrap"><table class="tabela"><tbody>${lista.map((t) => {
+        const cursos = [...t.trilha_cursos].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
+        return `<tr class="clicavel" data-trilha="${t.id}"><td style="width:30%"><strong>${esc(t.nome)}</strong>${t.ativo ? '' : ' <span class="tag cinza">Inativa</span>'}
+          <div class="muted pequeno">${esc(TIPO_TRILHA[t.tipo] || t.tipo)} · ${esc(t.cargo_id ? cargoNome(t.cargo_id) : 'Todos')}</div></td>
+        <td class="pequeno">${cursos.map((x, i) => `${i + 1}. ${esc(x.cursos?.titulo || '?')}${x.cursos?.status === 'arquivado' ? ' <span class="muted">(arquivado)</span>' : ''}`).join('<br>') || '<span class="muted">Sem cursos</span>'}</td>
+        <td style="text-align:right;white-space:nowrap"><button class="btn claro pequeno" data-ver-trilha="${t.id}">Cursos</button> <button class="btn perigo pequeno" data-del-trilha="${t.id}">Excluir</button></td></tr>`;
+      }).join('')}</tbody></table></div>`;
+    }).join('');
     w.querySelector('#setores').innerHTML = estado.setores.map((s) => {
       const n = estado.cargos.filter((c) => c.setor_id === s.id).length;
       return `<li><div class="principal"><strong>${esc(s.nome)}</strong><span>${n} cargo(s)</span></div>
@@ -97,9 +130,51 @@ export async function paginaCargos() {
     };
   };
 
+  // ---- cursos dentro da trilha: ordem e remoção ----
+  const formTrilha = async (t) => {
+    const corpo = el('<div></div>');
+    const { el: m, fechar } = abrirModal({ titulo: `Cursos da trilha: ${t.nome}`, corpo,
+      rodape: `<button class="btn claro" data-c>Fechar</button>` });
+    m.querySelector('[data-c]').onclick = () => { fechar(); carregar(); };
+    const desenharLista = async () => {
+      const { data, error } = await supa.from('trilha_cursos').select('curso_id,ordem,cursos(titulo,status,categorias(nome))').eq('trilha_id', t.id).order('ordem');
+      if (error) { corpo.innerHTML = vazio(msgErro(error)); return; }
+      const itens = data || [];
+      corpo.innerHTML = `<p class="muted pequeno" style="margin-top:0">Use ↑ ↓ para mudar a ordem em que a pessoa faz os cursos. "Remover" tira o curso só desta trilha (o curso continua existindo). Quem ainda não começou o curso deixa de recebê-lo por esta trilha.</p>
+        ${itens.length ? `<ul class="lista-simples">${itens.map((x, i) => `<li>
+          <span class="posicao">${i + 1}</span>
+          <div class="principal"><strong>${esc(x.cursos?.titulo || '?')}</strong><span>${esc(x.cursos?.categorias?.nome || '')}${x.cursos?.status === 'arquivado' ? ' · arquivado' : ''}</span></div>
+          <button class="btn claro pequeno" data-sobe="${i}" ${i ? '' : 'disabled'}>↑</button>
+          <button class="btn claro pequeno" data-desce="${i}" ${i < itens.length - 1 ? '' : 'disabled'}>↓</button>
+          <button class="btn perigo pequeno" data-rem="${x.curso_id}">Remover</button></li>`).join('')}</ul>` : vazio('Esta trilha não tem cursos.')}`;
+      const trocar = async (a, b) => {
+        const lista = itens.map((x) => x.curso_id);
+        [lista[a], lista[b]] = [lista[b], lista[a]];
+        const res = await Promise.all(lista.map((cid, i) => supa.from('trilha_cursos').update({ ordem: i + 1 }).eq('trilha_id', t.id).eq('curso_id', cid)));
+        const e = res.find((r) => r.error); if (e) toast(msgErro(e.error), 'erro');
+        desenharLista();
+      };
+      corpo.querySelectorAll('[data-sobe]').forEach((b) => (b.onclick = () => trocar(+b.dataset.sobe, +b.dataset.sobe - 1)));
+      corpo.querySelectorAll('[data-desce]').forEach((b) => (b.onclick = () => trocar(+b.dataset.desce, +b.dataset.desce + 1)));
+      corpo.querySelectorAll('[data-rem]').forEach((b) => (b.onclick = async () => {
+        const x = itens.find((i) => i.curso_id === b.dataset.rem);
+        if (!(await confirmar(`Remover "${x.cursos?.titulo}" da trilha "${t.nome}"? O curso continua existindo; só sai desta trilha.`, { titulo: 'Remover curso da trilha', botao: 'Remover', perigo: true }))) return;
+        let { error } = await supa.from('trilha_cursos').delete().eq('trilha_id', t.id).eq('curso_id', x.curso_id);
+        if (!error && t.tipo === 'funcao' && t.cargo_id) ({ error } = await supa.from('curso_cargos').delete().eq('cargo_id', t.cargo_id).eq('curso_id', x.curso_id));
+        if (!error) ({ error } = await supa.from('atribuicoes').delete().eq('trilha_id', t.id).eq('curso_id', x.curso_id).eq('status', 'nao_iniciado'));
+        if (error) return toast(msgErro(error), 'erro');
+        toast('Curso removido da trilha.');
+        desenharLista();
+      }));
+    };
+    await desenharLista();
+  };
+
   w.querySelector('#novo-setor').onclick = () => formSetor(null);
   w.querySelector('#novo-cargo').onclick = () => formCargo(null);
   w.addEventListener('click', async (e) => {
+    const verT = e.target.closest('[data-ver-trilha]') || (!e.target.closest('button') && e.target.closest('tr[data-trilha]'));
+    if (verT) return formTrilha(todasTrilhas.find((x) => x.id === (verT.dataset.verTrilha || verT.dataset.trilha)));
     const tr = e.target.closest('tr[data-id]');
     if (tr) return formCargo(estado.cargos.find((c) => c.id === tr.dataset.id));
     const ed = e.target.closest('[data-ed-setor]');
