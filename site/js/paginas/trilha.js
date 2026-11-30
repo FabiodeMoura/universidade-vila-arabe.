@@ -12,11 +12,20 @@ const GRUPOS = [
 
 export async function paginaTrilha() {
   const { data, error } = await supa.from('atribuicoes')
-    .select('id,status,progresso,nota,prazo,obrigatorio,origem,concluido_em, cursos(id,titulo,descricao,carga_horaria_min, categorias(nome,icone)), trilhas(nome,tipo)')
+    .select('id,status,progresso,nota,prazo,obrigatorio,origem,concluido_em, trilha_id, cursos(id,titulo,descricao,carga_horaria_min, categorias(nome,icone,ordem)), trilhas(nome,tipo)')
     .eq('perfil_id', estado.perfil.id)
     .order('prazo', { ascending: true, nullsFirst: false });
   if (error) throw error;
   const lista = data || [];
+  // ordem dos cursos definida pelo RH dentro de cada trilha
+  const ids = [...new Set(lista.map((a) => a.trilha_id).filter(Boolean))];
+  const ordem = {};
+  if (ids.length) {
+    const { data: tc } = await supa.from('trilha_cursos').select('trilha_id,curso_id,ordem').in('trilha_id', ids);
+    (tc || []).forEach((x) => (ordem[x.trilha_id + '|' + x.curso_id] = x.ordem ?? 0));
+  }
+  const pos = (a) => ordem[a.trilha_id + '|' + a.cursos?.id] ?? 100 + (a.cursos?.categorias?.ordem ?? 50);
+  lista.sort((a, b) => pos(a) - pos(b));
   const feitos = lista.filter((a) => ['aprovado', 'concluido'].includes(a.status)).length;
   const perc = lista.length ? Math.round((100 * feitos) / lista.length) : 0;
 
