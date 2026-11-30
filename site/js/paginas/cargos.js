@@ -73,9 +73,12 @@ export async function paginaCargos() {
       <div class="tabela-wrap"><table class="tabela"><tbody>${lista.map((t) => {
         const cursos = [...t.trilha_cursos].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
         return `<tr class="clicavel" data-trilha="${t.id}"><td style="width:30%"><strong>${esc(t.nome)}</strong>${t.ativo ? '' : ' <span class="tag cinza">Inativa</span>'}
-          <div class="muted pequeno">${esc(TIPO_TRILHA[t.tipo] || t.tipo)} · ${esc(t.cargo_id ? cargoNome(t.cargo_id) : 'Todos')}</div></td>
-        <td class="pequeno">${cursos.map((x, i) => `${i + 1}. ${esc(x.cursos?.titulo || '?')}${x.cursos?.status === 'arquivado' ? ' <span class="muted">(arquivado)</span>' : ''}`).join('<br>') || '<span class="muted">Sem cursos</span>'}</td>
-        <td style="text-align:right;white-space:nowrap"><button class="btn claro pequeno" data-ver-trilha="${t.id}">Cursos</button> <button class="btn perigo pequeno" data-del-trilha="${t.id}">Excluir</button></td></tr>`;
+          <div class="muted pequeno">${esc(TIPO_TRILHA[t.tipo] || t.tipo)} · ${esc(t.cargo_id ? cargoNome(t.cargo_id) : 'Todos')}</div>
+          <button class="btn perigo pequeno" style="margin-top:6px" data-del-trilha="${t.id}">🗑 Excluir trilha</button></td>
+        <td class="pequeno">${cursos.map((x, i) => `<div style="display:flex;align-items:center;gap:10px;padding:3px 0;border-bottom:1px dashed #eee">
+          <span style="flex:1">${i + 1}. ${esc(x.cursos?.titulo || '?')}${x.cursos?.status === 'arquivado' ? ' <span class="muted">(arquivado)</span>' : ''}</span>
+          <button class="btn perigo pequeno" style="padding:3px 10px" data-rem-curso="${t.id}|${x.curso_id}">Excluir</button></div>`).join('') || '<span class="muted">Sem cursos</span>'}</td>
+        <td style="text-align:right;white-space:nowrap"><button class="btn claro pequeno" data-ver-trilha="${t.id}">Ordenar</button></td></tr>`;
       }).join('')}</tbody></table></div>`;
     }).join('');
     w.querySelector('#setores').innerHTML = estado.setores.map((s) => {
@@ -130,6 +133,17 @@ export async function paginaCargos() {
     };
   };
 
+  // ---- remover um curso de uma trilha ----
+  const removerCurso = async (t, cursoId, titulo) => {
+    if (!(await confirmar(`Excluir o curso "${titulo}" da trilha "${t.nome}"? O curso continua existindo; só sai desta trilha.`, { titulo: 'Excluir curso da trilha', botao: 'Excluir', perigo: true }))) return false;
+    let { error } = await supa.from('trilha_cursos').delete().eq('trilha_id', t.id).eq('curso_id', cursoId);
+    if (!error && t.tipo === 'funcao' && t.cargo_id) ({ error } = await supa.from('curso_cargos').delete().eq('cargo_id', t.cargo_id).eq('curso_id', cursoId));
+    if (!error) ({ error } = await supa.from('atribuicoes').delete().eq('trilha_id', t.id).eq('curso_id', cursoId).eq('status', 'nao_iniciado'));
+    if (error) { toast(msgErro(error), 'erro'); return false; }
+    toast('Curso excluído da trilha.');
+    return true;
+  };
+
   // ---- cursos dentro da trilha: ordem e remoção ----
   const formTrilha = async (t) => {
     const corpo = el('<div></div>');
@@ -158,13 +172,7 @@ export async function paginaCargos() {
       corpo.querySelectorAll('[data-desce]').forEach((b) => (b.onclick = () => trocar(+b.dataset.desce, +b.dataset.desce + 1)));
       corpo.querySelectorAll('[data-rem]').forEach((b) => (b.onclick = async () => {
         const x = itens.find((i) => i.curso_id === b.dataset.rem);
-        if (!(await confirmar(`Remover "${x.cursos?.titulo}" da trilha "${t.nome}"? O curso continua existindo; só sai desta trilha.`, { titulo: 'Remover curso da trilha', botao: 'Remover', perigo: true }))) return;
-        let { error } = await supa.from('trilha_cursos').delete().eq('trilha_id', t.id).eq('curso_id', x.curso_id);
-        if (!error && t.tipo === 'funcao' && t.cargo_id) ({ error } = await supa.from('curso_cargos').delete().eq('cargo_id', t.cargo_id).eq('curso_id', x.curso_id));
-        if (!error) ({ error } = await supa.from('atribuicoes').delete().eq('trilha_id', t.id).eq('curso_id', x.curso_id).eq('status', 'nao_iniciado'));
-        if (error) return toast(msgErro(error), 'erro');
-        toast('Curso removido da trilha.');
-        desenharLista();
+        if (await removerCurso(t, x.curso_id, x.cursos?.titulo || '')) desenharLista();
       }));
     };
     await desenharLista();
@@ -173,6 +181,14 @@ export async function paginaCargos() {
   w.querySelector('#novo-setor').onclick = () => formSetor(null);
   w.querySelector('#novo-cargo').onclick = () => formCargo(null);
   w.addEventListener('click', async (e) => {
+    const rc = e.target.closest('[data-rem-curso]');
+    if (rc) {
+      const [tid, cid] = rc.dataset.remCurso.split('|');
+      const t = todasTrilhas.find((x) => x.id === tid);
+      const titulo = t.trilha_cursos.find((x) => x.curso_id === cid)?.cursos?.titulo || '';
+      if (await removerCurso(t, cid, titulo)) carregar();
+      return;
+    }
     const verT = e.target.closest('[data-ver-trilha]') || (!e.target.closest('button') && e.target.closest('tr[data-trilha]'));
     if (verT) return formTrilha(todasTrilhas.find((x) => x.id === (verT.dataset.verTrilha || verT.dataset.trilha)));
     const tr = e.target.closest('tr[data-id]');

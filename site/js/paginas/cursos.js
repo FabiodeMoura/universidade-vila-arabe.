@@ -478,13 +478,23 @@ async function secaoPublico(alvo, ctx) {
         <div class="linha" style="gap:12px;margin-bottom:8px"><button type="button" class="link-btn pequeno" data-tudo>Marcar todas</button><button type="button" class="link-btn pequeno" data-nada>Desmarcar</button></div>
         <div class="grade-checks">${cargos.map((c) => `<label class="check"><input type="checkbox" value="${c.id}" ${marcados.has(c.id) ? 'checked' : ''}> ${esc(c.nome)}</label>`).join('')}</div>
       </div>
-      ${outras.length ? `<p class="muted pequeno">Também faz parte de: ${outras.map((t) => esc(t.nome)).join(', ')}.</p>` : ''}
+      ${outras.length ? `<div class="pequeno" style="margin:8px 0"><span class="muted">Também faz parte das trilhas:</span> ${outras.map((t) => `<span class="tag cinza sem-ponto" style="margin:2px">${esc(t.nome)} <button type="button" class="link-btn pequeno" style="color:#dc2626;margin-left:6px" data-tira-trilha="${t.id}">Excluir</button></span>`).join(' ')}</div>` : ''}
       <p class="muted pequeno">${ctx.curso.status === 'publicado' ? 'Ao salvar, quem é das funções escolhidas recebe o curso na hora. Quem foi tirado e ainda não começou deixa de ter o curso.' : 'As pessoas recebem o curso quando você publicar.'} Funcionários novos dessas funções recebem sozinhos.</p>
       <div class="linha" style="justify-content:flex-end"><button class="btn" id="salvar-publico">Salvar funções</button></div></div>`);
     alvo.append(box);
     box.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { todos = b.dataset.m === '1'; desenhar(); }));
     box.querySelector('[data-tudo]').onclick = () => box.querySelectorAll('#cargos input').forEach((i) => (i.checked = true));
     box.querySelector('[data-nada]').onclick = () => box.querySelectorAll('#cargos input').forEach((i) => (i.checked = false));
+    box.querySelectorAll('[data-tira-trilha]').forEach((b) => (b.onclick = async () => {
+      const t = outras.find((x) => x.id === b.dataset.tiraTrilha);
+      if (!(await confirmar(`Excluir este curso da trilha "${t.nome}"?`, { titulo: 'Excluir da trilha', botao: 'Excluir', perigo: true }))) return;
+      let { error } = await supa.from('trilha_cursos').delete().eq('trilha_id', t.id).eq('curso_id', ctx.id);
+      if (!error) ({ error } = await supa.from('atribuicoes').delete().eq('trilha_id', t.id).eq('curso_id', ctx.id).eq('status', 'nao_iniciado'));
+      if (error) return toast(msgErro(error), 'erro');
+      outras.splice(outras.indexOf(t), 1);
+      toast('Curso excluído da trilha.');
+      desenhar();
+    }));
     box.querySelector('#cargos').addEventListener('change', (e) => { if (e.target.checked) marcados.add(e.target.value); else marcados.delete(e.target.value); });
     box.querySelector('#salvar-publico').onclick = async (ev) => {
       const ids = [...marcados];
