@@ -25,15 +25,14 @@ const MENU = [
   { rota: 'equipe', ic: '👥', nome: 'Minha equipe', para: ['gerente'], pagina: paginaFuncionarios },
   { rota: 'minhas-lojas', ic: '🏪', nome: 'Minha loja', para: ['gerente'], pagina: paginaLojas },
   { grupo: 'Administração RH', para: ['admin', 'rh'] },
-  { rota: 'cursos', ic: '📚', nome: 'Criar e editar cursos', para: ['admin', 'rh'], pagina: paginaCursos },
+  { rota: 'cursos', ic: '📚', nome: 'Criar e editar cursos e trilhas', para: ['admin', 'rh'], pagina: paginaCursos },
   { rota: 'funcionarios', ic: '🧑‍🍳', nome: 'Cadastro de funcionários', para: ['admin', 'rh'], pagina: paginaFuncionarios },
   { rota: 'lojas', ic: '🏪', nome: 'Gestão de lojas', para: ['admin', 'rh'], pagina: paginaLojas },
-  { rota: 'trilhas', ic: '🧭', nome: 'Trilhas de treinamento', para: ['admin', 'rh'], pagina: paginaCargos },
-  { rota: 'cargos', ic: '🗂️', nome: 'Gestão de cargos e setores', para: ['admin', 'rh'], pagina: paginaCargos },
 ];
 // Telas fora do menu
 const OCULTAS = [
   { rota: 'curso', nome: 'Treinamento', menu: 'trilha', para: ['admin', 'rh', 'gerente', 'funcionario'], pagina: paginaCurso },
+  { rota: 'cargos', nome: 'Cargos e setores', menu: 'cursos', para: ['admin', 'rh'], pagina: paginaCargos },
 ];
 const ROTAS_LIVRES = { 'nova-senha': telaNovaSenha };
 
