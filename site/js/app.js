@@ -28,6 +28,7 @@ const MENU = [
   { rota: 'cursos', ic: '📚', nome: 'Criar e editar cursos', para: ['admin', 'rh'], pagina: paginaCursos },
   { rota: 'funcionarios', ic: '🧑‍🍳', nome: 'Cadastro de funcionários', para: ['admin', 'rh'], pagina: paginaFuncionarios },
   { rota: 'lojas', ic: '🏪', nome: 'Gestão de lojas', para: ['admin', 'rh'], pagina: paginaLojas },
+  { rota: 'trilhas', ic: '🧭', nome: 'Trilhas de treinamento', para: ['admin', 'rh'], pagina: paginaCargos },
   { rota: 'cargos', ic: '🗂️', nome: 'Gestão de cargos e setores', para: ['admin', 'rh'], pagina: paginaCargos },
 ];
 // Telas fora do menu
