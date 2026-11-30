@@ -4,7 +4,7 @@ import { el, esc, toast, vazio, opcoes, lerForm, abrirModal, comCarregando, conf
 export async function paginaCargos({ rota } = {}) {
   const soTrilhas = rota === 'trilhas';
   const w = el(`<div>
-    ${soTrilhas ? `<div class="cab-pagina"><div><h1>Trilhas de treinamento</h1><p>As trilhas na ordem da carreira. Clique em <strong>Excluir</strong> na frente do curso para tirá-lo da trilha, ou em <strong>Excluir trilha</strong> para apagar a trilha inteira. A exclusão vale para o sistema todo.</p></div><div class="acoes"><a class="btn claro" href="#/cargos">🗂️ Cargos e setores</a></div></div>` : ''}
+    ${soTrilhas ? `<div class="cab-pagina"><div><h1>Trilhas de treinamento</h1><p>As trilhas na ordem da carreira. Use <strong>↑ ↓</strong> ao lado da trilha para mudar a ordem das trilhas, e <strong>↑ ↓</strong> na frente do curso para mudar a ordem dos cursos dentro dela. <strong>Excluir</strong> tira o curso da trilha; <strong>Excluir trilha</strong> apaga a trilha inteira. A exclusão vale para o sistema todo.</p></div><div class="acoes"><a class="btn claro" href="#/cargos">🗂️ Cargos e setores</a></div></div>` : ''}
     <div class="cab-pagina" ${soTrilhas ? 'style="display:none"' : ''}><div><h1>Cargos e setores</h1><p>As funções da rede. Cada cargo pode ter uma trilha de treinamentos atribuída automaticamente.</p></div>
       <div class="acoes"><button class="btn claro" id="novo-setor">+ Novo setor</button><button class="btn" id="novo-cargo">+ Novo cargo</button></div></div>
     <div class="grade lado" ${soTrilhas ? 'style="display:none"' : ''}>
@@ -48,7 +48,7 @@ export async function paginaCargos({ rota } = {}) {
     await carregarApoio();
     const [p, t] = await Promise.all([
       supa.from('perfis').select('cargo_id').eq('ativo', true),
-      supa.from('trilhas').select('id,nome,tipo,cargo_id,ativo,trilha_cursos(curso_id,ordem,cursos(titulo,status))').order('nome'),
+      supa.from('trilhas').select('id,nome,tipo,cargo_id,ativo,ordem,trilha_cursos(curso_id,ordem,cursos(titulo,status))').order('ordem').order('nome'),
     ]);
     qtdPorCargo = {}; (p.data || []).forEach((x) => { if (x.cargo_id) qtdPorCargo[x.cargo_id] = (qtdPorCargo[x.cargo_id] || 0) + 1; });
     todasTrilhas = t.data || [];
@@ -68,21 +68,25 @@ export async function paginaCargos({ rota } = {}) {
     w.querySelector('#qtd-trilhas').textContent = `${todasTrilhas.length} trilha(s)`;
     const box = w.querySelector('#trilhas');
     if (!todasTrilhas.length) { box.innerHTML = vazio('Nenhuma trilha.'); }
-    else box.innerHTML = AREAS.map(([k, nome, sub]) => {
-      const lista = todasTrilhas.filter((t) => areaDe(t) === k).sort((a, b) => posTrilha(a) - posTrilha(b) || a.nome.localeCompare(b.nome));
-      if (!lista.length) return '';
-      return `<h4 style="margin:18px 0 6px">${esc(nome)} ${sub ? `<span class="muted pequeno" style="font-weight:400">· ${esc(sub)}</span>` : ''}</h4>
-      <div class="tabela-wrap"><table class="tabela"><tbody>${lista.map((t) => {
+    else {
+      const AREA_NOME = Object.fromEntries(AREAS.map(([k, n]) => [k, n.replace(/^\d+\. /, '')]));
+      box.innerHTML = `<div class="tabela-wrap"><table class="tabela"><tbody>${todasTrilhas.map((t, ti) => {
         const cursos = [...t.trilha_cursos].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
-        return `<tr class="clicavel" data-trilha="${t.id}"><td style="width:30%"><strong>${esc(t.nome)}</strong>${t.ativo ? '' : ' <span class="tag cinza">Inativa</span>'}
-          <div class="muted pequeno">${esc(TIPO_TRILHA[t.tipo] || t.tipo)} · ${esc(t.cargo_id ? cargoNome(t.cargo_id) : 'Todos')}</div>
-          <button class="btn perigo pequeno" style="margin-top:6px" data-del-trilha="${t.id}">🗑 Excluir trilha</button></td>
-        <td class="pequeno">${cursos.map((x, i) => `<div style="display:flex;align-items:center;gap:10px;padding:3px 0;border-bottom:1px dashed #eee">
+        return `<tr data-trilha="${t.id}"><td style="width:34%;vertical-align:top">
+          <div style="display:flex;gap:8px;align-items:flex-start">
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <button class="btn claro pequeno" style="padding:2px 8px" title="Subir trilha" data-t-sobe="${ti}" ${ti ? '' : 'disabled'}>↑</button>
+              <button class="btn claro pequeno" style="padding:2px 8px" title="Descer trilha" data-t-desce="${ti}" ${ti < todasTrilhas.length - 1 ? '' : 'disabled'}>↓</button></div>
+            <div><strong>${ti + 1}. ${esc(t.nome)}</strong>${t.ativo ? '' : ' <span class="tag cinza">Inativa</span>'}
+              <div class="muted pequeno">${esc(AREA_NOME[areaDe(t)] || '')} · ${esc(t.cargo_id ? cargoNome(t.cargo_id) : 'Todos')} · ${cursos.length} curso(s)</div>
+              <button class="btn perigo pequeno" style="margin-top:6px" data-del-trilha="${t.id}">🗑 Excluir trilha</button></div></div></td>
+        <td class="pequeno" style="vertical-align:top">${cursos.map((x, i) => `<div style="display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px dashed #eee">
           <span style="flex:1">${i + 1}. ${esc(x.cursos?.titulo || '?')}${x.cursos?.status === 'arquivado' ? ' <span class="muted">(arquivado)</span>' : ''}</span>
-          <button class="btn perigo pequeno" style="padding:3px 10px" data-rem-curso="${t.id}|${x.curso_id}">Excluir</button></div>`).join('') || '<span class="muted">Sem cursos</span>'}</td>
-        <td style="text-align:right;white-space:nowrap"><button class="btn claro pequeno" data-ver-trilha="${t.id}">Ordenar</button></td></tr>`;
+          <button class="btn claro pequeno" style="padding:2px 8px" title="Subir curso" data-c-mov="${t.id}|${i}|-1" ${i ? '' : 'disabled'}>↑</button>
+          <button class="btn claro pequeno" style="padding:2px 8px" title="Descer curso" data-c-mov="${t.id}|${i}|1" ${i < cursos.length - 1 ? '' : 'disabled'}>↓</button>
+          <button class="btn perigo pequeno" style="padding:2px 10px" data-rem-curso="${t.id}|${x.curso_id}">Excluir</button></div>`).join('') || '<span class="muted">Sem cursos</span>'}</td></tr>`;
       }).join('')}</tbody></table></div>`;
-    }).join('');
+    }
     w.querySelector('#setores').innerHTML = estado.setores.map((s) => {
       const n = estado.cargos.filter((c) => c.setor_id === s.id).length;
       return `<li><div class="principal"><strong>${esc(s.nome)}</strong><span>${n} cargo(s)</span></div>
@@ -183,6 +187,24 @@ export async function paginaCargos({ rota } = {}) {
   w.querySelector('#novo-setor').onclick = () => formSetor(null);
   w.querySelector('#novo-cargo').onclick = () => formCargo(null);
   w.addEventListener('click', async (e) => {
+    const tm = e.target.closest('[data-t-sobe],[data-t-desce]');
+    if (tm) {
+      const i = +(tm.dataset.tSobe ?? tm.dataset.tDesce), j = tm.dataset.tSobe != null ? i - 1 : i + 1;
+      const l = [...todasTrilhas]; [l[i], l[j]] = [l[j], l[i]];
+      const res = await Promise.all(l.map((t, k) => supa.from('trilhas').update({ ordem: k + 1 }).eq('id', t.id)));
+      const er = res.find((r) => r.error); if (er) toast(msgErro(er.error), 'erro');
+      return carregar();
+    }
+    const cm = e.target.closest('[data-c-mov]');
+    if (cm) {
+      const [tid, si, sd] = cm.dataset.cMov.split('|'); const i = +si, j = i + +sd;
+      const t = todasTrilhas.find((x) => x.id === tid);
+      const l = [...t.trilha_cursos].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0)).map((x) => x.curso_id);
+      [l[i], l[j]] = [l[j], l[i]];
+      const res = await Promise.all(l.map((cid, k) => supa.from('trilha_cursos').update({ ordem: k + 1 }).eq('trilha_id', tid).eq('curso_id', cid)));
+      const er = res.find((r) => r.error); if (er) toast(msgErro(er.error), 'erro');
+      return carregar();
+    }
     const rc = e.target.closest('[data-rem-curso]');
     if (rc) {
       const [tid, cid] = rc.dataset.remCurso.split('|');
@@ -191,7 +213,7 @@ export async function paginaCargos({ rota } = {}) {
       if (await removerCurso(t, cid, titulo)) carregar();
       return;
     }
-    const verT = e.target.closest('[data-ver-trilha]') || (!e.target.closest('button') && e.target.closest('tr[data-trilha]'));
+    const verT = e.target.closest('[data-ver-trilha]');
     if (verT) return formTrilha(todasTrilhas.find((x) => x.id === (verT.dataset.verTrilha || verT.dataset.trilha)));
     const tr = e.target.closest('tr[data-id]');
     if (tr) return formCargo(estado.cargos.find((c) => c.id === tr.dataset.id));
