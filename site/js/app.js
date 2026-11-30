@@ -187,7 +187,7 @@ function telaLogin(aviso = '') {
         <p class="sub">Use sua matrícula ou e-mail e a senha recebida do RH.</p>
         ${aviso ? `<div class="tag vermelho sem-ponto" style="margin-bottom:14px;white-space:normal">${esc(aviso)}</div>` : ''}
         <div class="campo"><label for="ident">Matrícula ou e-mail</label><input class="entrada" id="ident" autocomplete="username" required placeholder="Ex.: FUN001 ou nome@vilaarabe.com.br"></div>
-        <div class="campo"><label for="senha">Senha</label><input class="entrada" id="senha" type="password" autocomplete="current-password" required></div>
+        <div class="campo"><label for="senha">Senha</label><div class="senha-wrap"><input class="entrada" id="senha" type="password" autocomplete="current-password" required><button type="button" class="ver-senha" aria-label="Mostrar senha" title="Mostrar senha">👁️ Mostrar</button></div></div>
         <button class="btn bloco" type="submit">Entrar</button>
         <div style="text-align:center;margin-top:14px"><button type="button" class="link-btn" id="esqueci">Esqueci minha senha</button></div>
         <div class="login-rodape">Problemas para entrar? Procure o gerente da sua loja ou o RH.</div>
@@ -195,6 +195,7 @@ function telaLogin(aviso = '') {
     </section></div>`);
   app.append(t);
   const form = t.querySelector('form');
+  ligarVerSenha(t);
   form.onsubmit = async (e) => {
     e.preventDefault();
     const btn = form.querySelector('button[type=submit]');
@@ -368,3 +369,17 @@ async function alternarNotificacoes(e) {
 
 export { atualizarSino };
 iniciar().catch((e) => { console.error(e); telaLogin(msgErro(e)); });
+
+// Botão "Mostrar / Ocultar" nos campos de senha
+function ligarVerSenha(raiz) {
+  raiz.querySelectorAll('.ver-senha').forEach((b) => {
+    const inp = b.parentElement.querySelector('input');
+    b.onclick = () => {
+      const ver = inp.type === 'password';
+      inp.type = ver ? 'text' : 'password';
+      b.textContent = ver ? '🙈 Ocultar' : '👁️ Mostrar';
+      b.setAttribute('aria-label', ver ? 'Ocultar senha' : 'Mostrar senha');
+      inp.focus();
+    };
+  });
+}
