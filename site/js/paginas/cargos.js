@@ -1,11 +1,13 @@
 import { supa, estado, msgErro, carregarApoio } from '../supa.js';
 import { el, esc, toast, vazio, opcoes, lerForm, abrirModal, comCarregando, confirmar } from '../ui.js';
 
-export async function paginaCargos() {
+export async function paginaCargos({ rota } = {}) {
+  const soTrilhas = rota === 'trilhas';
   const w = el(`<div>
-    <div class="cab-pagina"><div><h1>Cargos e setores</h1><p>As funções da rede. Cada cargo pode ter uma trilha de treinamentos atribuída automaticamente.</p></div>
+    ${soTrilhas ? `<div class="cab-pagina"><div><h1>Trilhas de treinamento</h1><p>As trilhas na ordem da carreira. Clique em <strong>Excluir</strong> na frente do curso para tirá-lo da trilha, ou em <strong>Excluir trilha</strong> para apagar a trilha inteira.</p></div></div>` : ''}
+    <div class="cab-pagina" ${soTrilhas ? 'style="display:none"' : ''}><div><h1>Cargos e setores</h1><p>As funções da rede. Cada cargo pode ter uma trilha de treinamentos atribuída automaticamente.</p></div>
       <div class="acoes"><button class="btn claro" id="novo-setor">+ Novo setor</button><button class="btn" id="novo-cargo">+ Novo cargo</button></div></div>
-    <div class="grade lado">
+    <div class="grade lado" ${soTrilhas ? 'style="display:none"' : ''}>
       <div class="card"><div class="card-cab"><h3>Cargos</h3><span class="muted pequeno" id="qtd"></span></div>
         <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Cargo</th><th>Setor</th><th class="num">Pessoas</th><th>Trilha automática</th><th>Situação</th></tr></thead><tbody id="cargos"></tbody></table></div></div>
       <div class="card"><div class="card-cab"><h3>Setores</h3></div><ul class="lista-simples" id="setores"></ul></div>

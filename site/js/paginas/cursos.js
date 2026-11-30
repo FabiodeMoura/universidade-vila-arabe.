@@ -14,7 +14,7 @@ export async function paginaCursos({ param }) {
 // ===================== LISTA =====================
 async function lista() {
   const { data, error } = await supa.from('cursos')
-    .select('id,titulo,status,updated_at,carga_horaria_min, categorias(nome,icone), modulos(aulas(count)), avaliacoes(ativa, questoes(count)), curso_cargos(cargo_id), atribuicoes(count), trilha_cursos(trilhas(nome,tipo,cargo_id))')
+    .select('id,titulo,status,updated_at,carga_horaria_min, categorias(nome,icone), modulos(aulas(count)), avaliacoes(ativa, questoes(count)), curso_cargos(cargo_id), atribuicoes(count), trilha_cursos(trilhas(id,nome,tipo,cargo_id))')
     .order('updated_at', { ascending: false });
   if (error) throw error;
   const cursos = (data || []).map((c) => ({
@@ -35,7 +35,7 @@ async function lista() {
         <select class="entrada" id="f-status"><option value="">Todas as situações</option><option value="rascunho">Rascunho</option><option value="publicado">Publicado</option><option value="arquivado">Arquivado</option></select>
         <span class="contador" id="contador"></span>
       </div>
-      <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Curso</th><th>Conteúdo</th><th>Perguntas</th><th>Para quem</th><th>Pessoas</th><th>Situação</th></tr></thead><tbody id="corpo"></tbody></table></div>
+      <div class="tabela-wrap"><table class="tabela"><thead><tr><th>Curso</th><th>Conteúdo</th><th>Perguntas</th><th>Para quem</th><th>Trilhas</th><th>Pessoas</th><th>Situação</th></tr></thead><tbody id="corpo"></tbody></table></div>
     </div></div>`);
   const desenhar = () => {
     const b = w.querySelector('#f-busca').value.trim().toLowerCase(), st = w.querySelector('#f-status').value;
@@ -46,12 +46,30 @@ async function lista() {
       <td>${c.nAulas ? `${c.nAulas} item(ns)` : '<span class="muted">Vazio</span>'}</td>
       <td>${c.nQuestoes ? c.nQuestoes : '<span class="muted">Sem prova</span>'}</td>
       <td class="pequeno">${esc(c.paraQuem)}</td>
+      <td class="pequeno">${(c.trilha_cursos || []).map((x) => x.trilhas).filter(Boolean).map((t) => `<div style="display:flex;align-items:center;gap:6px;white-space:nowrap;padding:2px 0">${esc(t.nome)} <button class="btn perigo pequeno" style="padding:2px 8px" data-tira="${c.id}|${t.id}">Excluir</button></div>`).join('') || '<span class="muted">—</span>'}</td>
       <td class="num">${c.nAtrib}</td>
-      <td>${SIT[c.status]}</td></tr>`).join('') : `<tr><td colspan="6">${vazio('Nenhum curso encontrado.')}</td></tr>`;
+      <td>${SIT[c.status]}</td></tr>`).join('') : `<tr><td colspan="7">${vazio('Nenhum curso encontrado.')}</td></tr>`;
   };
   w.querySelector('#f-busca').oninput = desenhar;
   w.querySelector('#f-status').oninput = desenhar;
-  w.querySelector('#corpo').onclick = (e) => { const tr = e.target.closest('tr[data-id]'); if (tr) location.hash = `#/cursos/${tr.dataset.id}`; };
+  w.querySelector('#corpo').onclick = async (e) => {
+    const b = e.target.closest('[data-tira]');
+    if (b) {
+      const [cid, tid] = b.dataset.tira.split('|');
+      const c = cursos.find((x) => x.id === cid);
+      const t = c.trilha_cursos.map((x) => x.trilhas).find((x) => x?.id === tid);
+      if (!(await confirmar(`Excluir o curso "${c.titulo}" da trilha "${t.nome}"? O curso continua existindo.`, { titulo: 'Excluir da trilha', botao: 'Excluir', perigo: true }))) return;
+      let { error } = await supa.from('trilha_cursos').delete().eq('trilha_id', tid).eq('curso_id', cid);
+      if (!error && t.tipo === 'funcao' && t.cargo_id) ({ error } = await supa.from('curso_cargos').delete().eq('cargo_id', t.cargo_id).eq('curso_id', cid));
+      if (!error) ({ error } = await supa.from('atribuicoes').delete().eq('trilha_id', tid).eq('curso_id', cid).eq('status', 'nao_iniciado'));
+      if (error) return toast(msgErro(error), 'erro');
+      c.trilha_cursos = c.trilha_cursos.filter((x) => x.trilhas?.id !== tid);
+      c.paraQuem = resumoPublico(c);
+      toast('Curso excluído da trilha.');
+      return desenhar();
+    }
+    const tr = e.target.closest('tr[data-id]'); if (tr) location.hash = `#/cursos/${tr.dataset.id}`;
+  };
   desenhar();
   return w;
 }
